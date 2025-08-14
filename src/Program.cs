@@ -8,6 +8,7 @@ using NoteOS.Ahci;
 using NoteOS.Fat;
 using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
+using NoteOS.GarbageCollection;
 
 namespace NoteOS;
 
@@ -60,8 +61,8 @@ public unsafe static class Program
         }
 
         Debug.WriteLine("Exited boot services.");
-
         Console.Enabled = false;
+        GC.Setup();
 
         // find largest usable memory region
         UsableMemoryRegion* usableMemoryRegions = stackalloc UsableMemoryRegion[(int)(memoryMapSize / descriptorSize)];

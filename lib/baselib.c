@@ -1,5 +1,21 @@
 #include <stdint.h>
 #include <stdlib.h>
+#include <intrin.h>
+#pragma data_seg(".my-sec")
+__declspec(allocate(".my-sec")) void* data_start = (void*)0xB1B2B3B4B5B6B7B8;
+__declspec(allocate(".my-sec")) void* data_end = (void*)0xA1A2A3A4A5A6A7A8;
+
+void* get_data_start() {
+    return data_start;
+}
+
+void* get_data_end() {
+    return data_end;
+}
+
+void* get_stack_pointer() {
+    return _AddressOfReturnAddress();
+}
 
 const char font[256][12]={
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},	// 0x00
