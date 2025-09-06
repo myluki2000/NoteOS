@@ -168,19 +168,12 @@ public unsafe static class Program
         }
         Debug.Assert(volumeIndex >= 0, "No volume found.");
 
-        DirectoryEnumerator dirEnum = drive.Volumes[volumeIndex].Value.EnumerateRootDirectory();
         Debug.WriteLine("Root directory contents:");
-        while(dirEnum.MoveNext()) {
+        foreach(FatDirectoryEntry entry in drive.Volumes[volumeIndex].Value) {
             Debug.Write("File: ");
-            char* fileName = stackalloc char[12];
-            for (int i = 0; i < 11; i++)
-            {
-                fileName[i] = (char)dirEnum.Current.FileName[i];
-            }
-            fileName[11] = '\0'; // null-terminate the string
-            Debug.WriteLine(fileName);
-            Debug.WriteLine("cool");
+            Debug.WriteLine(entry.FileName);
         }
+
         Debug.WriteLine("Done enumerating root directory.");
 
 

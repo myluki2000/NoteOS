@@ -152,7 +152,7 @@ public unsafe struct FatVolume
         }
     }
 
-    public DirectoryEnumerator EnumerateRootDirectory()
+    public DirectoryEnumerator GetEnumerator()
     {
         uint rootCluster32 = 0;
         fixed (FatBootSector* bsPtr = &bootSector)
@@ -169,56 +169,6 @@ public unsafe struct FatVolume
             DirectoryEnumerator result = new DirectoryEnumerator(thisPtr, rootCluster32);
             return result;
         }
-    }
-
-    public void ReadRootDirectory()
-    {
-        uint rootCluster32;
-        fixed (FatBootSector* bsPtr = &bootSector)
-        {
-            rootCluster32 = ((Fat32ExtendedBootSector*)bsPtr->ExtendedSection)->RootCluster;
-        }
-        ReadDirectory(rootCluster32);
-    }
-
-    public void ReadDirectory(uint cluster)
-    {
-        byte* clusterBytes = stackalloc byte[(int)BytesPerCluster];
-        Debug.WriteLine("Reading directory...");
-
-        FatDirectoryEntry* dirEntryPtr = (FatDirectoryEntry*)clusterBytes;
-
-        do
-        {
-            bool result = ReadCluster(cluster, clusterBytes);
-            Debug.Assert(result, "Failed to read directory sectors.");
-
-            for (int i = 0; i < BytesPerCluster; i += sizeof(FatDirectoryEntry))
-            {
-                // if first byte is 0x0, then we have reached the end of the directory
-                if (*(byte*)dirEntryPtr == 0x0)
-                {
-                    dirEntryPtr++;
-                    Debug.WriteLine("End of directory.");
-                    goto end_iteration;
-                }
-
-                // if first byte is 0xE5, then the current entry is unused
-                if (*(byte*)dirEntryPtr == 0xE5)
-                {
-                    dirEntryPtr++;
-                    continue;
-                }
-
-                Debug.Write("File name: ");
-                //Debug.WriteLine(new string(dirEntryPtr->FileName, 11));
-                dirEntryPtr++;
-            }
-            Debug.WriteLine("End of cluster.");
-            cluster = NextClusterAddress(cluster);
-        } while (*((byte*)(dirEntryPtr - 1)) != 0x0);
-    end_iteration:
-        { }
     }
 
     public bool ReadCluster(uint cluster, byte* buffer)
@@ -280,135 +230,10 @@ public unsafe struct FatVolume
     }
 }
 
-public unsafe struct DirectoryEnumerator
-{
-    private uint firstCluster;
-    private uint currentCluster;
-    private uint currentEntryInCluster;
-
-    private FatVolume* volume;
-
-    public DirectoryEnumerator(FatVolume* volume, uint firstCluster)
-    {
-        this.firstCluster = firstCluster;
-        this.currentCluster = firstCluster;
-        this.volume = volume;
-    }
-
-    public FatDirectoryEntry Current;
-
-    public bool MoveNext()
-    {
-        uint bytesPerCluster = (uint)volume->BytesPerCluster;
-
-        byte* clusterBytes = stackalloc byte[(int)volume->BytesPerCluster];
-        bool result = volume->ReadCluster(currentCluster, clusterBytes);
-        Debug.Assert(result, "Failed to read directory sectors.");
-        fixed (FatDirectoryEntry* currentPtr = &Current)
-        {
-            Unsafe.Memcpy(currentPtr, clusterBytes + currentEntryInCluster * sizeof(FatDirectoryEntry), (uint)sizeof(FatDirectoryEntry));
-            if (*(byte*)currentPtr == 0x0)
-            {
-                Debug.WriteLine("End of directory.");
-                return false; // End of directory
-            }
-        }
-
-        currentEntryInCluster++;
-        if (currentEntryInCluster >= volume->BytesPerCluster / sizeof(FatDirectoryEntry))
-        {
-            currentCluster = volume->NextClusterAddress(currentCluster);
-            currentEntryInCluster = 0;
-        }
-
-        return true;
-    }
-
-    public void Reset()
-    {
-        currentCluster = firstCluster;
-        currentEntryInCluster = 0;
-    }
-}
-
 public enum FatType
 {
     FAT12,
     FAT16,
     FAT32,
     EXFAT
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public unsafe struct FatDirectoryEntry
-{
-    //[MarshalAs(UnmanagedType.ByValArray, SizeConst = 11)]
-    public fixed byte FileName[11];
-    public byte Attributes;
-    public byte Reserved;
-    /// <summary>
-    /// Creation time in hundredths of a second, although the official FAT Specification from Microsoft says it is tenths of a second. 
-    /// Range 0-199 inclusive. Based on simple tests, Ubuntu16.10 stores either 0 or 100 while Windows7 stores 0-199 in this field. 
-    /// </summary>
-    public byte CreationTimeTenths;
-    /// <summary>
-    /// The time that the file was created. Multiply Seconds by 2. 
-    /// Hour: 5 bits
-    /// Minute: 6 bits
-    /// Second: 5 bits
-    /// </summary>
-    public ushort CreationTime;
-    /// <summary>
-    /// The date that the file was created.
-    /// Year: 7 bits
-    /// Month: 4 bits
-    /// Day: 5 bits
-    /// </summary>
-    public ushort CreationDate;
-    /// <summary>
-    /// The date that the file was last accessed at.
-    /// Year: 7 bits
-    /// Month: 4 bits
-    /// Day: 5 bits
-    /// </summary>
-    public ushort LastAccessedDate;
-    /// <summary>
-    /// The high 16 bits of this entry's first cluster number. For FAT 12 and FAT 16 this is always zero. 
-    /// </summary>
-    public ushort FirstClusterHigh;
-    /// <summary>
-    /// The time that the file was last modified at. Multiply Seconds by 2. 
-    /// Hour: 5 bits
-    /// Minute: 6 bits
-    /// Second: 5 bits
-    /// </summary>
-    public ushort LastModifiedTime;
-    /// <summary>
-    /// The date that the file was last modified at.
-    /// Year: 7 bits
-    /// Month: 4 bits
-    /// Day: 5 bits
-    /// </summary>
-    public ushort LastModifiedDate;
-    /// <summary>
-    /// The low 16 bits of this entry's first cluster number. Use this number to find the first cluster for this entry. 
-    /// </summary>
-    public ushort FirstClusterLow;
-    /// <summary>
-    /// File size in bytes.
-    /// </summary>
-    public uint FileSize;
-}
-
-[StructLayout(LayoutKind.Sequential, Pack = 1)]
-public unsafe struct FatLfnEntry
-{
-    public byte SequenceNumber;
-    public fixed ushort Name1[5];
-    public byte Attributes;
-    public byte Type;
-    public byte Checksum;
-    public fixed ushort Name2[6];
-    public ushort FirstCluster;
-    public fixed ushort Name3[2];
 }
